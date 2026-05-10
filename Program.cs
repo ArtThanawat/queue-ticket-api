@@ -1,6 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using QueueTicketApi.Data;
+using QueueTicketApi.Helpers;
+using QueueTicketApi.Middleware;
 using QueueTicketApi.Models;
+using QueueTicketApi.Repositories;
+using QueueTicketApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,6 +12,9 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is missing.");
 
 builder.Services.AddOpenApi();
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
 builder.Services.AddCors(options =>
 {
@@ -29,48 +36,23 @@ builder.Services.AddDbContext<QueueTicketDbContext>(options =>
     options.UseSqlServer(connectionString);
 });
 
+builder.Services.AddScoped<IQueueTicketRepository, QueueTicketRepository>();
+builder.Services.AddScoped<IQueueTicketService, QueueTicketService>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
 {
     app.MapOpenApi();
+    app.UseSwagger();
+    app.UseSwaggerUI();
     await CreateDatabaseIfAvailableAsync(app);
 }
 
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseCors("LocalWebApp");
 
-var api = app.MapGroup("/api");
-
-api.MapGet("/", () => Results.Ok(new
-{
-    name = "Queue Ticket API",
-    status = "running"
-}));
-
-api.MapGet("/health", async (QueueTicketDbContext dbContext) =>
-{
-    try
-    {
-        var canConnect = await dbContext.Database.CanConnectAsync();
-
-        return Results.Json(
-            new
-            {
-                api = "ok",
-                database = canConnect ? "connected" : "disconnected"
-            },
-            statusCode: canConnect
-                ? StatusCodes.Status200OK
-                : StatusCodes.Status503ServiceUnavailable);
-    }
-    catch (Exception ex)
-    {
-        return Results.Problem(
-            title: "Database connection failed",
-            detail: ex.Message,
-            statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-});
+app.MapControllers();
 
 app.Run();
 
@@ -89,8 +71,8 @@ static async Task CreateDatabaseIfAvailableAsync(WebApplication app)
         {
             dbContext.QueueCounters.Add(new QueueCounter
             {
-                Id = 1,
-                CurrentIndex = 0,
+                Id = QueueCounter.MainCounterId,
+                CurrentIndex = QueueNumberHelper.ResetQueueIndex,
                 UpdatedAt = DateTimeOffset.UtcNow
             });
 
