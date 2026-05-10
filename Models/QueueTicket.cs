@@ -1,3 +1,5 @@
+using QueueTicketApi.Constants;
+
 namespace QueueTicketApi.Models;
 
 public sealed class QueueTicket
@@ -8,7 +10,7 @@ public sealed class QueueTicket
 
     public string QueueNumber { get; set; } = string.Empty;
 
-    public string Status { get; set; } = "Issued";
+    public string Status { get; set; } = QueueTicketStatus.Active;
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
